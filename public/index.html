@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Auth System - Demo</title>
+</head>
+<body>
+    <h1>🔐 Node.js Auth System Demo</h1>
+
+    <!-- SECTION 1: AUTH -->
+    <section id="auth-section">
+        <h2>1. Đăng ký / Đăng nhập</h2>
+        
+        <div id="auth-forms">
+            <!-- Register -->
+            <div>
+                <h3>Đăng ký</h3>
+                <form id="register-form">
+                    <input type="text" id="reg-name" placeholder="Tên" required><br><br>
+                    <input type="email" id="reg-email" placeholder="Email" required><br><br>
+                    <input type="password" id="reg-password" placeholder="Mật khẩu" required><br><br>
+                    <button type="submit">Đăng ký</button>
+                </form>
+                <div id="register-result"></div>
+            </div>
+
+            <hr>
+
+            <!-- Login -->
+            <div>
+                <h3>Đăng nhập</h3>
+                <form id="login-form">
+                    <input type="email" id="login-email" placeholder="Email" required><br><br>
+                    <input type="password" id="login-password" placeholder="Mật khẩu" required><br><br>
+                    <button type="submit">Đăng nhập</button>
+                </form>
+                <div id="login-result"></div>
+            </div>
+        </div>
+
+        <!-- User Info (after login) -->
+        <div id="user-info" style="display: none;">
+            <h3>Thông tin đăng nhập</h3>
+            <p><strong>User ID:</strong> <span id="info-userid"></span></p>
+            <p><strong>Email:</strong> <span id="info-email"></span></p>
+            <p><strong>Device ID:</strong> <span id="info-deviceid"></span></p>
+            <p><strong>Access Token:</strong> <textarea id="info-token" readonly rows="3" cols="50"></textarea></p>
+            <button onclick="logout()">Đăng xuất</button>
+        </div>
+    </section>
+
+    <hr>
+
+    <!-- SECTION 2: 2FA -->
+    <section id="2fa-section">
+        <h2>2. Two-Factor Authentication (2FA)</h2>
+        
+        <div id="2fa-setup" style="display: none;">
+            <h3>Thiết lập 2FA</h3>
+            <button onclick="setup2FA()">Tạo QR Code 2FA</button>
+            <div id="2fa-qr-result"></div>
+            
+            <h4>Xác nhận 2FA</h4>
+            <input type="text" id="verify-2fa-code" placeholder="Nhập mã 6 số" maxlength="6">
+            <button onclick="verify2FA()">Xác nhận</button>
+            <div id="verify-2fa-result"></div>
+        </div>
+
+        <div id="2fa-login" style="display: none;">
+            <h3>Nhập mã 2FA để hoàn tất đăng nhập</h3>
+            <input type="text" id="login-2fa-code" placeholder="Mã 6 số từ Authenticator" maxlength="6">
+            <button onclick="verifyLogin2FA()">Xác nhận</button>
+            <div id="login-2fa-result"></div>
+        </div>
+    </section>
+
+    <hr>
+
+    <!-- SECTION 3: QR LOGIN -->
+    <section id="qr-section">
+        <h2>3. QR Login (Đăng nhập bằng QR)</h2>
+        
+        <div id="qr-web">
+            <h3>Web: Tạo QR để Mobile quét</h3>
+            <button onclick="generateQR()">Tạo QR Code</button>
+            <div id="qr-display"></div>
+            <div id="qr-status"></div>
+        </div>
+
+        <div id="qr-mobile" style="display: none;">
+            <h3>Mobile: Quét QR</h3>
+            <input type="text" id="scan-session-id" placeholder="Session ID từ QR">
+            <button onclick="verifyQR()">Xác nhận đăng nhập</button>
+            <div id="qr-verify-result"></div>
+        </div>
+    </section>
+
+    <hr>
+
+    <!-- SECTION 4: DEVICE MANAGEMENT -->
+    <section id="device-section">
+        <h2>4. Quản lý thiết bị</h2>
+        <button onclick="getDevices()">Xem danh sách thiết bị</button>
+        <div id="devices-list"></div>
+    </section>
+
+    <hr>
+
+    <!-- SECTION 5: SSO -->
+    <section id="sso-section">
+        <h2>5. SSO (Service-to-Service)</h2>
+        
+        <h3>Token Introspection</h3>
+        <button onclick="introspectToken()">Kiểm tra token hiện tại</button>
+        <div id="introspect-result"></div>
+
+        <h3>User Info</h3>
+        <button onclick="getUserInfo()">Lấy thông tin user</button>
+        <div id="userinfo-result"></div>
+
+        <h3>Service Token</h3>
+        <select id="service-select">
+            <option value="hr-service">HR Service</option>
+            <option value="crm-service">CRM Service</option>
+            <option value="erp-service">ERP Service</option>
+        </select>
+        <button onclick="getServiceToken()">Lấy Service Token</button>
+        <div id="service-token-result"></div>
+    </section>
+
+    <hr>
+
+    <!-- SECTION 6: API LOG -->
+    <section>
+        <h2>📋 Log API Calls</h2>
+        <div id="api-log" style="background: #f5f5f5; padding: 10px; max-height: 300px; overflow-y: auto; font-family: monospace; font-size: 12px;"></div>
+        <button onclick="clearLog()">Xóa log</button>
+    </section>
+
+    <script src="app.js"></script>
+</body>
+</html>
