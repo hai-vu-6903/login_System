@@ -6,24 +6,46 @@ let currentToken = localStorage.getItem('accessToken') || '';
 let currentDeviceId = localStorage.getItem('deviceId') || '';
 let tempToken = ''; // For 2FA
 let currentQRSession = '';
+let currentUser = null; // Store user info
+
+// ==================== VIEW MANAGEMENT ====================
+
+function showView(viewId) {
+    // Hide all views
+    document.querySelectorAll('.view').forEach(view => {
+        view.classList.remove('active');
+    });
+    // Show target view
+    const targetView = document.getElementById(viewId);
+    if (targetView) {
+        targetView.classList.add('active');
+    }
+}
+
+function showQRLogin() {
+    showView('qr-login-view');
+}
 
 // Utility: Log API calls
 function logAPI(method, url, data, response) {
     const logDiv = document.getElementById('api-log');
+    if (!logDiv) return;
     const entry = document.createElement('div');
-    entry.style.borderBottom = '1px solid #ccc';
+    entry.style.borderBottom = '1px solid #444';
     entry.style.marginBottom = '5px';
+    entry.style.paddingBottom = '5px';
+    const timestamp = new Date().toLocaleTimeString();
     entry.innerHTML = `
-        <strong>${method} ${url}</strong><br>
-        ${data ? 'Body: ' + JSON.stringify(data) : ''}<br>
-        Response: ${JSON.stringify(response).substring(0, 200)}...
-        <hr>
+        <span style="color: #569cd6;">[${timestamp}]</span> <strong style="color: #ce9178;">${method}</strong> <span style="color: #dcdcaa;">${url}</span><br>
+        ${data ? '<span style="color: #9cdcfe;">Body:</span> ' + JSON.stringify(data) + '<br>' : ''}
+        <span style="color: #9cdcfe;">Response:</span> ${JSON.stringify(response).substring(0, 300)}...
     `;
     logDiv.insertBefore(entry, logDiv.firstChild);
 }
 
 function clearLog() {
-    document.getElementById('api-log').innerHTML = '';
+    const logDiv = document.getElementById('api-log');
+    if (logDiv) logDiv.innerHTML = '';
 }
 
 // Utility: API call
@@ -38,7 +60,7 @@ async function apiCall(endpoint, options = {}) {
         }
     };
 
-    if (currentToken && !endpoint.includes('/sso/')) {
+    if (currentToken && (!endpoint.includes('/sso/') || endpoint.includes('/sso/userinfo'))) {
         config.headers['Authorization'] = `Bearer ${currentToken}`;
     }
     if (currentDeviceId) {
@@ -69,10 +91,16 @@ document.getElementById('register-form')?.addEventListener('submit', async (e) =
             password: document.getElementById('reg-password').value
         })
     });
-    
-    document.getElementById('register-result').innerHTML = result.success 
-        ? `<p style="color: green;">Đăng ký thành công! User ID: ${result.data._id}</p>`
-        : `<p style="color: red;">Lỗi: ${result.data?.message || result.error}</p>`;
+
+    const resultDiv = document.getElementById('register-result');
+    if (result.success) {
+        resultDiv.innerHTML = `<p class="success">✅ Đăng ký thành công! User ID: ${result.data._id}</p>`;
+        setTimeout(() => {
+            showView('login-view');
+        }, 1500);
+    } else {
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message || result.error}</p>`;
+    }
 });
 
 // Login
@@ -86,19 +114,20 @@ document.getElementById('login-form')?.addEventListener('submit', async (e) => {
         })
     });
 
+    const resultDiv = document.getElementById('login-result');
     if (result.success) {
         if (result.data.require2FA || result.data.requires2FA) {
-            // Need 2FA
-            tempToken = result.data.tempToken || result.data.tempToken;
-            document.getElementById('2fa-login').style.display = 'block';
-            document.getElementById('login-result').innerHTML = '<p style="color: orange;">Cần nhập mã 2FA</p>';
+            // Need 2FA verification
+            tempToken = result.data.tempToken;
+            showView('2fa-verify-view');
         } else {
-            // Login success
+            // Login success without 2FA
             saveAuth(result.data);
-            showUserInfo(result.data);
+            currentUser = result.data;
+            checkAndHandle2FAStatus();
         }
     } else {
-        document.getElementById('login-result').innerHTML = `<p style="color: red;">Lỗi: ${result.data?.message || result.error}</p>`;
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message || result.error}</p>`;
     }
 });
 
@@ -112,30 +141,56 @@ function saveAuth(data) {
 }
 
 function showUserInfo(data) {
-    document.getElementById('auth-forms').style.display = 'none';
-    document.getElementById('user-info').style.display = 'block';
-    document.getElementById('2fa-setup').style.display = 'block';
-    
     document.getElementById('info-userid').textContent = data.userId || localStorage.getItem('userId');
     document.getElementById('info-email').textContent = data.email || localStorage.getItem('email');
     document.getElementById('info-deviceid').textContent = data.deviceId || currentDeviceId;
     document.getElementById('info-token').value = data.accessToken || currentToken;
 }
 
+// Check 2FA status after login
+async function checkAndHandle2FAStatus() {
+    // Check user info to see if 2FA is enabled
+    const result = await apiCall('/sso/userinfo', { method: 'GET' });
+    if (result.success && result.data) {
+        const has2FA = result.data.twoFactorEnabled;
+        if (has2FA) {
+            // Has 2FA, go to dashboard
+            showDashboard(result.data);
+        } else {
+            // No 2FA, show setup view (optional, can skip)
+            showView('2fa-setup-view');
+        }
+    } else {
+        // Fallback: go to dashboard
+        showDashboard({});
+    }
+}
+
+function showDashboard(userData) {
+    showView('dashboard-view');
+    showUserInfo(userData);
+    check2FAStatus();
+}
+
 function logout() {
     currentToken = '';
     currentDeviceId = '';
     tempToken = '';
+    currentUser = null;
     localStorage.clear();
 
-    document.getElementById('auth-forms').style.display = 'block';
-    document.getElementById('user-info').style.display = 'none';
-    document.getElementById('2fa-setup').style.display = 'none';
-    document.getElementById('2fa-login').style.display = 'none';
+    // Clear all result divs
     document.getElementById('login-result').innerHTML = '';
+    document.getElementById('register-result').innerHTML = '';
+
+    showView('login-view');
 }
 
-// Google Login
+function skip2FASetup() {
+    showDashboard({});
+}
+
+// Google Login/Register
 function loginWithGoogle() {
     window.location.href = `${API_BASE}/auth/google`;
 }
@@ -144,45 +199,107 @@ function loginWithGoogle() {
 
 async function setup2FA() {
     const result = await apiCall('/auth/setup-2fa', { method: 'POST' });
-    
+
+    const resultDiv = document.getElementById('setup-2fa-qr-result') || document.getElementById('2fa-regenerate-result');
     if (result.success && result.data.qrCode) {
-        document.getElementById('2fa-qr-result').innerHTML = `
+        resultDiv.innerHTML = `
             <p>Quét QR code này bằng Google Authenticator:</p>
-            <img src="${result.data.qrCode}" width="200">
-            <p>Secret: ${result.data.secret}</p>
+            <img src="${result.data.qrCode}" width="200" style="border: 1px solid #ddd; padding: 10px;">
+            <p style="font-family: monospace; background: #f0f0f0; padding: 10px;">Secret: ${result.data.secret}</p>
         `;
     } else {
-        document.getElementById('2fa-qr-result').innerHTML = `<p style="color: red;">Lỗi: ${result.data?.message}</p>`;
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message}</p>`;
     }
 }
 
-async function verify2FA() {
-    const code = document.getElementById('verify-2fa-code').value;
+// Setup 2FA for the first time
+async function verify2FASetup() {
+    const code = document.getElementById('setup-2fa-code').value;
     const result = await apiCall('/auth/verify-2fa', {
         method: 'POST',
         body: JSON.stringify({ code })
     });
-    
-    document.getElementById('verify-2fa-result').innerHTML = result.success 
-        ? `<p style="color: green;">2FA đã được bật!</p>`
-        : `<p style="color: red;">Lỗi: ${result.data?.message}</p>`;
+
+    const resultDiv = document.getElementById('setup-2fa-result');
+    if (result.success) {
+        resultDiv.innerHTML = `<p class="success">✅ 2FA đã được kích hoạt thành công!</p>`;
+        setTimeout(() => {
+            showDashboard({});
+        }, 1500);
+    } else {
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message}</p>`;
+    }
 }
 
-async function verifyLogin2FA() {
-    const code = document.getElementById('login-2fa-code').value;
+// Verify 2FA during login
+async function verify2FALogin() {
+    const code = document.getElementById('verify-2fa-code').value;
     const result = await apiCall('/auth/verify-login-2fa', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${tempToken}` },
         body: JSON.stringify({ code })
     });
-    
+
+    const resultDiv = document.getElementById('verify-2fa-result');
     if (result.success) {
         saveAuth(result.data);
-        showUserInfo(result.data);
-        document.getElementById('2fa-login').style.display = 'none';
-        document.getElementById('login-result').innerHTML = '<p style="color: green;">Đăng nhập thành công!</p>';
+        resultDiv.innerHTML = `<p class="success">✅ Xác thực thành công!</p>`;
+        setTimeout(() => {
+            showDashboard(result.data);
+        }, 500);
     } else {
-        document.getElementById('login-2fa-result').innerHTML = `<p style="color: red;">Lỗi: ${result.data?.message}</p>`;
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message}</p>`;
+    }
+}
+
+// Check 2FA status for dashboard
+async function check2FAStatus() {
+    const result = await apiCall('/sso/userinfo', { method: 'GET' });
+    const statusText = document.getElementById('2fa-status-text');
+    if (result.success && result.data) {
+        const has2FA = result.data.twoFactorEnabled;
+        statusText.innerHTML = has2FA
+            ? '<span class="success">✅ Đã bật 2FA</span>'
+            : '<span class="warning">⚠️ Chưa bật 2FA</span>';
+    } else {
+        statusText.innerHTML = '<span class="error">❌ Không thể kiểm tra</span>';
+    }
+}
+
+// Regenerate 2FA QR (for lost/recovery)
+async function regenerate2FA() {
+    const result = await apiCall('/auth/setup-2fa', { method: 'POST' });
+
+    const resultDiv = document.getElementById('2fa-regenerate-result');
+    if (result.success && result.data.qrCode) {
+        resultDiv.innerHTML = `
+            <div class="card" style="margin-top: 15px;">
+                <p><strong>QR Code mới (2FA sẽ bị vô hiệu hóa cũ):</strong></p>
+                <img src="${result.data.qrCode}" width="200" style="border: 1px solid #ddd; padding: 10px;">
+                <p style="font-family: monospace; background: #f0f0f0; padding: 10px;">Secret: ${result.data.secret}</p>
+                <p class="warning">⚠️ Quét mã này và nhập mã xác nhận để kích hoạt lại 2FA</p>
+                <input type="text" id="regen-2fa-code" placeholder="Mã 6 số" maxlength="6" style="width: 150px;">
+                <button onclick="verifyRegen2FA()" class="btn-secondary">Xác nhận mới</button>
+            </div>
+        `;
+    } else {
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message}</p>`;
+    }
+}
+
+async function verifyRegen2FA() {
+    const code = document.getElementById('regen-2fa-code').value;
+    const result = await apiCall('/auth/verify-2fa', {
+        method: 'POST',
+        body: JSON.stringify({ code })
+    });
+
+    const resultDiv = document.getElementById('2fa-regenerate-result');
+    if (result.success) {
+        resultDiv.innerHTML = `<p class="success">✅ 2FA đã được tạo lại thành công!</p>`;
+        check2FAStatus();
+    } else {
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message}</p>`;
     }
 }
 
@@ -190,14 +307,16 @@ async function verifyLogin2FA() {
 
 async function generateQR() {
     const result = await apiCall('/auth/qr/generate', { method: 'GET' });
-    
+
     if (result.success) {
         currentQRSession = result.data.sessionId;
         document.getElementById('qr-display').innerHTML = `
-            <p>QR Code (expires in ${result.data.expiresIn}s):</p>
-            <img src="${result.data.qrImage}" width="250">
-            <p>Session ID: ${result.data.sessionId}</p>
-            <button onclick="checkQRStatus()">Kiểm tra trạng thái</button>
+            <div style="margin-top: 15px;">
+                <p>QR Code (hết hạn sau ${result.data.expiresIn}s):</p>
+                <img src="${result.data.qrImage}" width="250" style="border: 1px solid #ddd; padding: 10px;">
+                <p style="font-family: monospace; font-size: 12px;">Session ID: ${result.data.sessionId}</p>
+                <p style="color: #666; font-size: 12px;">Đang chờ quét...</p>
+            </div>
         `;
         // Auto check status every 3 seconds
         setInterval(checkQRStatus, 3000);
@@ -206,54 +325,113 @@ async function generateQR() {
 
 async function checkQRStatus() {
     if (!currentQRSession) return;
-    
+
     const result = await apiCall(`/auth/qr/status/${currentQRSession}`);
-    
+
     if (result.success && result.data.status === 'confirmed') {
         saveAuth(result.data);
-        showUserInfo(result.data);
-        document.getElementById('qr-status').innerHTML = '<p style="color: green;">Đăng nhập thành công qua QR!</p>';
+        currentUser = result.data;
+        document.getElementById('qr-status').innerHTML = '<p class="success">✅ Đăng nhập thành công qua QR!</p>';
+        setTimeout(() => {
+            checkAndHandle2FAStatus();
+        }, 1000);
     } else {
-        document.getElementById('qr-status').innerHTML = `<p>Trạng thái: ${result.data?.status || 'pending'}</p>`;
+        document.getElementById('qr-status').innerHTML = `<p style="color: #666;">Trạng thái: ${result.data?.status || 'pending'}</p>`;
     }
 }
 
 async function verifyQR() {
+    // This is for mobile to confirm QR login (requires auth token)
     const sessionId = document.getElementById('scan-session-id').value;
+
+    // Note: QR verify requires the mobile user to be logged in
+    // For demo purposes, we'll show a message
+    if (!currentToken) {
+        document.getElementById('qr-verify-result').innerHTML = `<p class="warning">⚠️ Bạn cần đăng nhập trước để xác nhận QR cho thiết bị khác</p>`;
+        return;
+    }
+
     const result = await apiCall('/auth/qr/verify', {
         method: 'POST',
         body: JSON.stringify({ sessionId })
     });
-    
-    document.getElementById('qr-verify-result').innerHTML = result.success 
-        ? `<p style="color: green;">Đã xác nhận đăng nhập!</p>`
-        : `<p style="color: red;">Lỗi: ${result.data?.message}</p>`;
+
+    document.getElementById('qr-verify-result').innerHTML = result.success
+        ? `<p class="success">✅ Đã xác nhận đăng nhập cho thiết bị khác!</p>`
+        : `<p class="error">❌ Lỗi: ${result.data?.message}</p>`;
+}
+
+// QR Scan from Dashboard (for logged-in user to confirm another device login)
+async function scanQRFromDashboard() {
+    const sessionId = document.getElementById('dashboard-scan-session-id').value;
+    const resultDiv = document.getElementById('dashboard-qr-result');
+
+    if (!sessionId) {
+        resultDiv.innerHTML = `<p class="error">❌ Vui lòng nhập Session ID</p>`;
+        return;
+    }
+
+    // Kiểm tra token trước khi gọi API
+    if (!currentToken) {
+        resultDiv.innerHTML = `
+            <p class="error">❌ Bạn chưa đăng nhập hoặc token đã hết hạn</p>
+            <p style="color: #666; font-size: 12px;">Vui lòng đăng nhập lại để sử dụng tính năng này</p>
+            <button onclick="logout()" class="btn-secondary">Đăng nhập lại</button>
+        `;
+        return;
+    }
+
+    console.log('Sending QR verify with token:', currentToken.substring(0, 20) + '...');
+
+    const result = await apiCall('/auth/qr/verify', {
+        method: 'POST',
+        body: JSON.stringify({ sessionId })
+    });
+
+    console.log('QR verify result:', result);
+
+    if (result.success) {
+        resultDiv.innerHTML = `
+            <p class="success">✅ Đã xác nhận đăng nhập cho thiết bị khác thành công!</p>
+            <p style="color: #666; font-size: 12px;">Thiết bị kia sẽ được đăng nhập trong vài giây...</p>
+        `;
+        // Clear input
+        document.getElementById('dashboard-scan-session-id').value = '';
+    } else if (result.status === 401) {
+        resultDiv.innerHTML = `
+            <p class="error">❌ Lỗi xác thực (401)</p>
+            <p style="color: #666; font-size: 12px;">Token không hợp lệ hoặc đã hết hạn. Vui lòng đăng nhập lại.</p>
+            <button onclick="logout()" class="btn-secondary">Đăng nhập lại</button>
+        `;
+    } else {
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message || 'Session ID không hợp lệ hoặc đã hết hạn'}</p>`;
+    }
 }
 
 // ==================== DEVICE MANAGEMENT ====================
 
 async function getDevices() {
     const result = await apiCall('/devices', { method: 'GET' });
-    
+
     if (result.success) {
         let html = `<p><strong>Tổng số thiết bị: ${result.data.count}</strong></p>`;
-        html += '<ul>';
+        html += '<div>';
         result.data.devices.forEach(device => {
             html += `
-                <li style="margin-bottom: 10px; ${device.isCurrent ? 'background: #e3f2fd;' : ''}">
+                <div class="device-item ${device.isCurrent ? 'current' : ''}">
                     <strong>${device.deviceName}</strong> (${device.deviceType})<br>
                     IP: ${device.ipAddress}<br>
                     Last Active: ${new Date(device.lastActive).toLocaleString()}<br>
-                    ${device.isCurrent ? '<em>(Thiết bị hiện tại)</em>' : ''}
-                    ${!device.isCurrent ? `<button onclick="logoutDevice('${device.deviceId}')">Đăng xuất thiết bị này</button>` : ''}
-                </li>
+                    ${device.isCurrent ? '<em>✅ Thiết bị hiện tại</em>' : ''}
+                    ${!device.isCurrent ? `<button onclick="logoutDevice('${device.deviceId}')" class="btn-danger" style="margin-top: 5px;">Đăng xuất</button>` : ''}
+                </div>
             `;
         });
-        html += '</ul>';
-        html += '<button onclick="logoutAllOthers()">Đăng xuất tất cả thiết bị khác</button>';
+        html += '</div>';
+        html += '<button onclick="logoutAllOthers()" class="btn-secondary" style="margin-top: 10px;">Đăng xuất tất cả thiết bị khác</button>';
         document.getElementById('devices-list').innerHTML = html;
     } else {
-        document.getElementById('devices-list').innerHTML = `<p style="color: red;">Lỗi: ${result.data?.message}</p>`;
+        document.getElementById('devices-list').innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message}</p>`;
     }
 }
 
@@ -274,21 +452,21 @@ async function logoutAllOthers() {
 async function introspectToken() {
     const result = await apiCall('/sso/introspect', {
         method: 'POST',
-        body: JSON.stringify({ 
+        body: JSON.stringify({
             token: currentToken,
             token_type_hint: 'access_token'
         })
     });
-    
-    document.getElementById('introspect-result').innerHTML = `<pre>${JSON.stringify(result.data, null, 2)}</pre>`;
+
+    document.getElementById('introspect-result').innerHTML = `<pre style="background: #f5f5f5; padding: 10px; overflow-x: auto;">${JSON.stringify(result.data, null, 2)}</pre>`;
 }
 
 async function getUserInfo() {
     const result = await apiCall('/sso/userinfo', { method: 'GET' });
-    
-    document.getElementById('userinfo-result').innerHTML = result.success 
-        ? `<pre>${JSON.stringify(result.data, null, 2)}</pre>`
-        : `<p style="color: red;">Lỗi: ${result.data?.error}</p>`;
+
+    document.getElementById('userinfo-result').innerHTML = result.success
+        ? `<pre style="background: #f5f5f5; padding: 10px; overflow-x: auto;">${JSON.stringify(result.data, null, 2)}</pre>`
+        : `<p class="error">❌ Lỗi: ${result.data?.error}</p>`;
 }
 
 async function getServiceToken() {
@@ -328,7 +506,8 @@ function handleGoogleCallback() {
     const error = params.get('error');
 
     if (error) {
-        document.getElementById('login-result').innerHTML = `<p style="color: red;">Đăng nhập Google thất bại!</p>`;
+        const resultDiv = document.getElementById('login-result');
+        if (resultDiv) resultDiv.innerHTML = `<p class="error">❌ Đăng nhập Google thất bại!</p>`;
         return;
     }
 
@@ -341,11 +520,13 @@ function handleGoogleCallback() {
             deviceId: deviceId
         };
         saveAuth(data);
-        showUserInfo(data);
-        document.getElementById('login-result').innerHTML = '<p style="color: green;">Đăng nhập Google thành công!</p>';
+        currentUser = data;
 
         // Xóa hash khỏi URL
         history.replaceState(null, null, ' ');
+
+        // Check 2FA status and route accordingly
+        checkAndHandle2FAStatus();
     }
 }
 
@@ -356,5 +537,5 @@ handleGoogleCallback();
 
 // Check if already logged in
 if (currentToken) {
-    showUserInfo({});
+    checkAndHandle2FAStatus();
 }

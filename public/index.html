@@ -4,147 +4,234 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Auth System - Demo</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { font-family: Arial, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+        h1 { text-align: center; color: #333; }
+        .view { display: none; background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .view.active { display: block; }
+        input[type="text"], input[type="email"], input[type="password"] {
+            width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ddd; border-radius: 4px;
+        }
+        button {
+            padding: 12px 24px; margin: 8px 0; border: none; border-radius: 4px; cursor: pointer;
+            font-size: 14px; transition: opacity 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        .btn-primary { background: #4285f4; color: white; width: 100%; }
+        .btn-secondary { background: #34a853; color: white; }
+        .btn-danger { background: #ea4335; color: white; }
+        .btn-google { background: #4285f4; color: white; width: 100%; }
+        .btn-qr { background: #fbbc04; color: #333; width: 100%; }
+        .link { color: #4285f4; cursor: pointer; text-decoration: underline; }
+        .link:hover { color: #3367d6; }
+        .divider { text-align: center; margin: 20px 0; color: #666; position: relative; }
+        .divider::before, .divider::after {
+            content: ''; position: absolute; top: 50%; width: 40%; height: 1px; background: #ddd;
+        }
+        .divider::before { left: 0; }
+        .divider::after { right: 0; }
+        .qr-container { text-align: center; margin: 20px 0; }
+        .qr-container img { border: 1px solid #ddd; padding: 10px; background: white; }
+        .section-title { color: #333; border-bottom: 2px solid #4285f4; padding-bottom: 10px; margin-top: 30px; }
+        .card { background: #f8f9fa; padding: 15px; border-radius: 6px; margin: 10px 0; }
+        .error { color: #ea4335; }
+        .success { color: #34a853; }
+        .warning { color: #fbbc04; }
+        #api-log { background: #1e1e1e; color: #d4d4d4; padding: 15px; border-radius: 4px; max-height: 300px; overflow-y: auto; font-family: 'Consolas', monospace; font-size: 12px; }
+        .device-item { background: #e3f2fd; padding: 10px; margin: 5px 0; border-radius: 4px; border-left: 4px solid #4285f4; }
+        .device-item.current { border-left-color: #34a853; background: #e8f5e9; }
+        textarea { width: 100%; font-family: monospace; font-size: 12px; }
+    </style>
 </head>
 <body>
     <h1>🔐 Node.js Auth System Demo</h1>
 
-    <!-- SECTION 1: AUTH -->
-    <section id="auth-section">
-        <h2>1. Đăng ký / Đăng nhập</h2>
-        
-        <div id="auth-forms">
-            <!-- Register -->
-            <div>
-                <h3>Đăng ký</h3>
-                <form id="register-form">
-                    <input type="text" id="reg-name" placeholder="Tên" required><br><br>
-                    <input type="email" id="reg-email" placeholder="Email" required><br><br>
-                    <input type="password" id="reg-password" placeholder="Mật khẩu" required><br><br>
-                    <button type="submit">Đăng ký</button>
-                </form>
-                <div id="register-result"></div>
-            </div>
+    <!-- VIEW 1: LOGIN -->
+    <div id="login-view" class="view active">
+        <h2>Đăng nhập</h2>
+        <form id="login-form">
+            <input type="email" id="login-email" placeholder="Email" required>
+            <input type="password" id="login-password" placeholder="Mật khẩu" required>
+            <button type="submit" class="btn-primary">Đăng nhập</button>
+        </form>
+        <div id="login-result"></div>
 
-            <hr>
+        <div class="divider">Hoặc</div>
 
-            <!-- Login -->
-            <div>
-                <h3>Đăng nhập</h3>
-                <form id="login-form">
-                    <input type="email" id="login-email" placeholder="Email" required><br><br>
-                    <input type="password" id="login-password" placeholder="Mật khẩu" required><br><br>
-                    <button type="submit">Đăng nhập</button>
-                </form>
-                <div id="login-result"></div>
+        <button onclick="loginWithGoogle()" class="btn-google">
+            🔑 Đăng nhập với Google
+        </button>
 
-                <hr style="margin: 20px 0;">
+        <button onclick="showQRLogin()" class="btn-qr" style="margin-top: 10px;">
+            📱 Đăng nhập bằng QR Code
+        </button>
 
-                <!-- Google Login -->
-                <h3>Hoặc đăng nhập với</h3>
-                <button onclick="loginWithGoogle()" style="background: #4285f4; color: white; border: none; padding: 10px 20px; cursor: pointer; font-size: 14px;">
-                    Đăng nhập với Google
-                </button>
-            </div>
-        </div>
+        <p style="text-align: center; margin-top: 20px;">
+            Chưa có tài khoản? <span class="link" onclick="showView('register-view')">Đăng ký ngay</span>
+        </p>
+    </div>
 
-        <!-- User Info (after login) -->
-        <div id="user-info" style="display: none;">
-            <h3>Thông tin đăng nhập</h3>
-            <p><strong>User ID:</strong> <span id="info-userid"></span></p>
-            <p><strong>Email:</strong> <span id="info-email"></span></p>
-            <p><strong>Device ID:</strong> <span id="info-deviceid"></span></p>
-            <p><strong>Access Token:</strong> <textarea id="info-token" readonly rows="3" cols="50"></textarea></p>
-            <button onclick="logout()">Đăng xuất</button>
-        </div>
-    </section>
+    <!-- VIEW 2: REGISTER -->
+    <div id="register-view" class="view">
+        <h2>Đăng ký tài khoản</h2>
+        <form id="register-form">
+            <input type="text" id="reg-name" placeholder="Họ và tên" required>
+            <input type="email" id="reg-email" placeholder="Email" required>
+            <input type="password" id="reg-password" placeholder="Mật khẩu" required>
+            <button type="submit" class="btn-primary">Đăng ký</button>
+        </form>
+        <div id="register-result"></div>
 
-    <hr>
+        <div class="divider">Hoặc</div>
 
-    <!-- SECTION 2: 2FA -->
-    <section id="2fa-section">
-        <h2>2. Two-Factor Authentication (2FA)</h2>
-        
-        <div id="2fa-setup" style="display: none;">
-            <h3>Thiết lập 2FA</h3>
-            <button onclick="setup2FA()">Tạo QR Code 2FA</button>
-            <div id="2fa-qr-result"></div>
-            
-            <h4>Xác nhận 2FA</h4>
-            <input type="text" id="verify-2fa-code" placeholder="Nhập mã 6 số" maxlength="6">
-            <button onclick="verify2FA()">Xác nhận</button>
-            <div id="verify-2fa-result"></div>
-        </div>
+        <button onclick="loginWithGoogle()" class="btn-google">
+            🔑 Đăng ký với Google
+        </button>
 
-        <div id="2fa-login" style="display: none;">
-            <h3>Nhập mã 2FA để hoàn tất đăng nhập</h3>
-            <input type="text" id="login-2fa-code" placeholder="Mã 6 số từ Authenticator" maxlength="6">
-            <button onclick="verifyLogin2FA()">Xác nhận</button>
-            <div id="login-2fa-result"></div>
-        </div>
-    </section>
+        <p style="text-align: center; margin-top: 20px;">
+            Đã có tài khoản? <span class="link" onclick="showView('login-view')">Đăng nhập</span>
+        </p>
+    </div>
 
-    <hr>
-
-    <!-- SECTION 3: QR LOGIN -->
-    <section id="qr-section">
-        <h2>3. QR Login (Đăng nhập bằng QR)</h2>
-        
-        <div id="qr-web">
-            <h3>Web: Tạo QR để Mobile quét</h3>
-            <button onclick="generateQR()">Tạo QR Code</button>
-            <div id="qr-display"></div>
+    <!-- VIEW 3: QR LOGIN -->
+    <div id="qr-login-view" class="view">
+        <h2>📱 Đăng nhập bằng QR Code</h2>
+        <div class="qr-container">
+            <button onclick="generateQR()" class="btn-primary">Tạo QR Code</button>
+            <div id="qr-display" style="margin-top: 20px;"></div>
             <div id="qr-status"></div>
         </div>
 
-        <div id="qr-mobile">
-            <h3>Mobile: Quét QR (hoặc nhập Session ID để test)</h3>
-            <input type="text" id="scan-session-id" placeholder="Session ID từ QR" size="40"><br><br>
-            <button onclick="verifyQR()">Xác nhận đăng nhập</button>
+        <div class="card">
+            <h4>Mobile Test (Nhập Session ID để test)</h4>
+            <input type="text" id="scan-session-id" placeholder="Session ID từ QR" style="width: 70%;">
+            <button onclick="verifyQR()" class="btn-secondary">Xác nhận đăng nhập</button>
             <div id="qr-verify-result"></div>
         </div>
-    </section>
 
-    <hr>
+        <p style="text-align: center; margin-top: 20px;">
+            <span class="link" onclick="showView('login-view')">← Quay lại đăng nhập</span>
+        </p>
+    </div>
 
-    <!-- SECTION 4: DEVICE MANAGEMENT -->
-    <section id="device-section">
-        <h2>4. Quản lý thiết bị</h2>
-        <button onclick="getDevices()">Xem danh sách thiết bị</button>
+    <!-- VIEW 4: 2FA SETUP (First time) -->
+    <div id="2fa-setup-view" class="view">
+        <h2>🔐 Thiết lập bảo mật 2FA</h2>
+        <p class="warning">Tài khoản của bạn chưa có xác thực 2FA. Vui lòng thiết lập để bảo vệ tài khoản.</p>
+
+        <div class="card">
+            <h3>Bước 1: Quét mã QR</h3>
+            <button onclick="setup2FA()" class="btn-primary">Tạo QR Code 2FA</button>
+            <div id="setup-2fa-qr-result" style="margin-top: 15px;"></div>
+        </div>
+
+        <div class="card">
+            <h3>Bước 2: Xác nhận mã</h3>
+            <p>Nhập mã 6 số từ ứng dụng Google Authenticator:</p>
+            <input type="text" id="setup-2fa-code" placeholder="Mã 6 số" maxlength="6">
+            <button onclick="verify2FASetup()" class="btn-secondary">Xác nhận và kích hoạt 2FA</button>
+            <div id="setup-2fa-result"></div>
+        </div>
+
+        <p style="text-align: center; margin-top: 20px;">
+            <span class="link" onclick="skip2FASetup()">Bỏ qua (không khuyến nghị)</span>
+        </p>
+    </div>
+
+    <!-- VIEW 5: 2FA VERIFY (Login with 2FA enabled) -->
+    <div id="2fa-verify-view" class="view">
+        <h2>🔐 Xác thực 2FA</h2>
+        <p>Vui lòng nhập mã 6 số từ ứng dụng Google Authenticator:</p>
+
+        <input type="text" id="verify-2fa-code" placeholder="Mã 6 số" maxlength="6" style="text-align: center; font-size: 24px; letter-spacing: 10px;">
+        <button onclick="verify2FALogin()" class="btn-primary" style="margin-top: 15px;">Xác nhận đăng nhập</button>
+        <div id="verify-2fa-result"></div>
+
+        <div class="card" style="margin-top: 20px;">
+            <p><strong>Quên mã 2FA?</strong></p>
+            <p>Bạn cần tạo lại QR Code 2FA:</p>
+            <button onclick="showView('2fa-setup-view'); setup2FA();" class="btn-secondary">Tạo lại QR Code 2FA</button>
+        </div>
+
+        <p style="text-align: center; margin-top: 20px;">
+            <span class="link" onclick="logout()">← Hủy và quay lại đăng nhập</span>
+        </p>
+    </div>
+
+    <!-- VIEW 6: MAIN DASHBOARD -->
+    <div id="dashboard-view" class="view">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+            <h2>👤 Trang chính</h2>
+            <button onclick="logout()" class="btn-danger">Đăng xuất</button>
+        </div>
+
+        <!-- User Info -->
+        <div class="card">
+            <h3>Thông tin tài khoản</h3>
+            <p><strong>User ID:</strong> <span id="info-userid"></span></p>
+            <p><strong>Email:</strong> <span id="info-email"></span></p>
+            <p><strong>Device ID:</strong> <span id="info-deviceid"></span></p>
+            <p><strong>Access Token:</strong></p>
+            <textarea id="info-token" readonly rows="3"></textarea>
+        </div>
+
+        <!-- 2FA Status -->
+        <div class="card" id="2fa-status-card">
+            <h3>🔐 Trạng thái 2FA</h3>
+            <p id="2fa-status-text">Đang kiểm tra...</p>
+            <button onclick="check2FAStatus()" class="btn-secondary" style="margin-right: 10px;">Kiểm tra 2FA</button>
+            <button onclick="regenerate2FA()" class="btn-secondary">Tạo lại QR Code 2FA</button>
+            <div id="2fa-regenerate-result"></div>
+        </div>
+
+        <!-- Device Management -->
+        <h3 class="section-title">📱 Quản lý thiết bị</h3>
+        <button onclick="getDevices()" class="btn-secondary">Xem danh sách thiết bị</button>
         <div id="devices-list"></div>
-    </section>
 
-    <hr>
+        <!-- QR Scan (for logged-in user to scan and confirm other device login) -->
+        <h3 class="section-title">📱 Quét QR để đăng nhập thiết bị khác</h3>
+        <div class="card">
+            <p>Nhập Session ID từ QR Code trên thiết bị cần đăng nhập:</p>
+            <input type="text" id="dashboard-scan-session-id" placeholder="Session ID từ QR Code" style="width: 60%;">
+            <button onclick="scanQRFromDashboard()" class="btn-secondary">Xác nhận đăng nhập</button>
+            <div id="dashboard-qr-result"></div>
+        </div>
 
-    <!-- SECTION 5: SSO -->
-    <section id="sso-section">
-        <h2>5. SSO (Service-to-Service)</h2>
-        
-        <h3>Token Introspection</h3>
-        <button onclick="introspectToken()">Kiểm tra token hiện tại</button>
-        <div id="introspect-result"></div>
+        <!-- SSO -->
+        <h3 class="section-title">🔑 SSO (Service-to-Service)</h3>
 
-        <h3>User Info</h3>
-        <button onclick="getUserInfo()">Lấy thông tin user</button>
-        <div id="userinfo-result"></div>
+        <div class="card">
+            <h4>Token Introspection</h4>
+            <button onclick="introspectToken()" class="btn-secondary">Kiểm tra token hiện tại</button>
+            <div id="introspect-result"></div>
+        </div>
 
-        <h3>Service Token</h3>
-        <select id="service-select">
-            <option value="hr-service">HR Service</option>
-            <option value="crm-service">CRM Service</option>
-            <option value="erp-service">ERP Service</option>
-        </select>
-        <button onclick="getServiceToken()">Lấy Service Token</button>
-        <div id="service-token-result"></div>
-    </section>
+        <div class="card">
+            <h4>User Info</h4>
+            <button onclick="getUserInfo()" class="btn-secondary">Lấy thông tin user</button>
+            <div id="userinfo-result"></div>
+        </div>
 
-    <hr>
+        <div class="card">
+            <h4>Service Token</h4>
+            <select id="service-select" style="padding: 8px; margin-right: 10px;">
+                <option value="hr-service">HR Service</option>
+                <option value="crm-service">CRM Service</option>
+                <option value="erp-service">ERP Service</option>
+            </select>
+            <button onclick="getServiceToken()" class="btn-secondary">Lấy Service Token</button>
+            <div id="service-token-result"></div>
+        </div>
+    </div>
 
-    <!-- SECTION 6: API LOG -->
-    <section>
+    <!-- API LOG SECTION (Always visible) -->
+    <div style="margin-top: 30px;">
         <h2>📋 Log API Calls</h2>
-        <div id="api-log" style="background: #f5f5f5; padding: 10px; max-height: 300px; overflow-y: auto; font-family: monospace; font-size: 12px;"></div>
-        <button onclick="clearLog()">Xóa log</button>
-    </section>
+        <div id="api-log"></div>
+        <button onclick="clearLog()" style="margin-top: 10px;">Xóa log</button>
+    </div>
 
     <script src="app.js"></script>
 </body>
