@@ -104,7 +104,7 @@ document.getElementById('login-form')?.addEventListener('submit', async (e) => {
 
 function saveAuth(data) {
     currentToken = data.accessToken;
-    currentDeviceId = data.deviceId;
+    currentDeviceId = data.deviceId || '';
     localStorage.setItem('accessToken', currentToken);
     localStorage.setItem('deviceId', currentDeviceId);
     localStorage.setItem('userId', data.userId);
@@ -127,12 +127,17 @@ function logout() {
     currentDeviceId = '';
     tempToken = '';
     localStorage.clear();
-    
+
     document.getElementById('auth-forms').style.display = 'block';
     document.getElementById('user-info').style.display = 'none';
     document.getElementById('2fa-setup').style.display = 'none';
     document.getElementById('2fa-login').style.display = 'none';
     document.getElementById('login-result').innerHTML = '';
+}
+
+// Google Login
+function loginWithGoogle() {
+    window.location.href = `${API_BASE}/auth/google`;
 }
 
 // ==================== 2FA ====================
@@ -184,7 +189,7 @@ async function verifyLogin2FA() {
 // ==================== QR LOGIN ====================
 
 async function generateQR() {
-    const result = await apiCall('/auth/qr/generate', { method: 'POST' });
+    const result = await apiCall('/auth/qr/generate', { method: 'GET' });
     
     if (result.success) {
         currentQRSession = result.data.sessionId;
@@ -307,7 +312,47 @@ async function getServiceToken() {
         : `<p style="color: red;">Lỗi: ${result.data?.error}</p>`;
 }
 
+// ==================== GOOGLE CALLBACK HANDLER ====================
+
+// Xử lý khi redirect từ Google OAuth về
+function handleGoogleCallback() {
+    const hash = window.location.hash.substring(1);
+    if (!hash) return;
+
+    const params = new URLSearchParams(hash);
+    const token = params.get('token');
+    const refresh = params.get('refresh');
+    const userId = params.get('userId');
+    const email = params.get('email');
+    const deviceId = params.get('deviceId');
+    const error = params.get('error');
+
+    if (error) {
+        document.getElementById('login-result').innerHTML = `<p style="color: red;">Đăng nhập Google thất bại!</p>`;
+        return;
+    }
+
+    if (token && userId) {
+        const data = {
+            accessToken: token,
+            refreshToken: refresh,
+            userId: userId,
+            email: decodeURIComponent(email),
+            deviceId: deviceId
+        };
+        saveAuth(data);
+        showUserInfo(data);
+        document.getElementById('login-result').innerHTML = '<p style="color: green;">Đăng nhập Google thành công!</p>';
+
+        // Xóa hash khỏi URL
+        history.replaceState(null, null, ' ');
+    }
+}
+
 // ==================== INIT ====================
+
+// Xử lý Google callback nếu có
+handleGoogleCallback();
 
 // Check if already logged in
 if (currentToken) {

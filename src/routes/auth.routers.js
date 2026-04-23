@@ -2,6 +2,7 @@ const express = require("express");
 const router = express.Router();
 const authController = require("../controllers/auth.controller");
 const passport = require("passport");
+const { trackDevice } = require('../controllers/device.controller');
 
 const {authenticate} = require('../middlewares/auth.middlewares');
 
@@ -19,7 +20,7 @@ router.get(
 router.get(
     "/google/callback",
     passport.authenticate("google", {
-        failureRedirect: "/login",
+        failureRedirect: "/",
     }),
     async (req, res) => {
         try {
@@ -37,9 +38,14 @@ router.get(
                 expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)
             });
 
-            res.json({ accessToken, refreshToken, userId: user._id, email: user.email });
+            // Track device for Google login
+            const deviceId = await trackDevice(user._id, refreshToken, req);
+
+            // Redirect về frontend với token
+            const redirectUrl = `http://localhost:3000/#token=${encodeURIComponent(accessToken)}&refresh=${encodeURIComponent(refreshToken)}&userId=${user._id}&email=${encodeURIComponent(user.email)}&deviceId=${deviceId}`;
+            res.redirect(redirectUrl);
         } catch (error) {
-            res.status(500).json({ message: error.message});
+            res.redirect('/?error=google_auth_failed');
         }
     },
 );

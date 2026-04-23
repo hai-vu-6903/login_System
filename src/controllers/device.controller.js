@@ -35,10 +35,28 @@ exports.trackDevice = async (userId, refreshToken, req) => {
     try {
         const userAgent = req.headers['user-agent'];
         const ipAddress = req.ip || req.connection.remoteAddress;
-        
+
         const deviceInfo = parseUserAgent(userAgent);
+
+        // Kiểm tra device đã tồn tại chưa (dựa trên userAgent + IP)
+        const existingDevice = await Device.findOne({
+            userId,
+            userAgent,
+            ipAddress
+        });
+
+        if (existingDevice) {
+            // Cập nhật device cũ
+            existingDevice.refreshToken = refreshToken;
+            existingDevice.isActive = true;
+            existingDevice.lastActive = new Date();
+            await existingDevice.save();
+            return existingDevice.deviceId;
+        }
+
+        // Tạo device mới
         const deviceId = generateDeviceId();
-        
+
         const device = await Device.create({
             userId,
             deviceId,
@@ -50,7 +68,7 @@ exports.trackDevice = async (userId, refreshToken, req) => {
             lastActive: new Date(),
             isActive: true
         });
-        
+
         return deviceId;
     } catch (error) {
         console.error('Track device error:', error);
@@ -71,12 +89,12 @@ exports.updateLastActive = async (deviceId) => {
     }
 };
 
-// Get all devices for user
+// Get all active devices for user
 exports.getDevices = async (req, res) => {
     try {
         const userId = req.userId;
-        
-        const devices = await Device.find({ userId })
+
+        const devices = await Device.find({ userId, isActive: true })
             .sort({ lastActive: -1 })
             .select('-refreshToken -userAgent'); // Hide sensitive data
         

@@ -12,8 +12,11 @@ passport.use(new GoogleStrategy({
         let user = await User.findOne({ email: profile.emails[0].value });
 
         if (!user) {
+            const name = profile.displayName
+                || profile.emails[0].value.split('@')[0];
+
             user = await User.create({
-                name: profile.displayName,
+                name: name,
                 email: profile.emails[0].value,
                 password: 'google-oauth-' + Date.now()
             });
