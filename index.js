@@ -3,6 +3,14 @@ require('dotenv').config();
 const express = require('express');
 const app = express();
 
+// CORS - allow all origins for ngrok/mobile access
+app.use(require('cors')({
+    origin: true,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Device-Id']
+}));
+
 // Body parser FIRST - before any other middleware
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

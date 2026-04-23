@@ -1,5 +1,8 @@
 // Auth System Frontend JavaScript
-const API_BASE = 'http://localhost:3000';
+// Auto-detect API base URL (works with localhost and ngrok)
+const API_BASE = window.location.origin.includes('localhost') 
+    ? 'http://localhost:3000' 
+    : window.location.origin;
 
 // Global state
 let currentToken = localStorage.getItem('accessToken') || '';
