@@ -1,7 +1,8 @@
 const { verifyAccessToken } = require("../utils/jwt");
 const { updateLastActive } = require("../controllers/device.controller");
+const { client: redisClient } = require('../config/redis');
 
-const authenticate = (req, res, next) => {
+const authenticate = async (req, res, next) => {
     try {
         const authHeader = req.headers.authorization;
 
@@ -20,6 +21,18 @@ const authenticate = (req, res, next) => {
         } catch (jwtError) {
             console.log('[Auth] JWT verification failed:', jwtError.message);
             return res.status(401).json({ message: 'Invalid or expired token', error: jwtError.message });
+        }
+
+        // Check if token is blacklisted (revoked)
+        try {
+            const blacklisted = await redisClient.get(`blacklist:${token}`);
+            if (blacklisted) {
+                console.log('[Auth] Token is blacklisted (revoked)');
+                return res.status(401).json({ message: 'Token has been revoked. Please login again.' });
+            }
+        } catch (redisError) {
+            console.error('[Auth] Redis blacklist check failed:', redisError.message);
+            // Continue anyway - don't block request due to Redis error
         }
         
         // Extract deviceId from custom header (optional)

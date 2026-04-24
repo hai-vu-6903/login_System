@@ -45,8 +45,7 @@
     </style>
 </head>
 <body>
-    <h1>🔐 Auth System Demo</h1>
-
+    
     <!-- VIEW 1: LOGIN -->
     <div id="login-view" class="view active">
         <h2>Đăng nhập</h2>
@@ -60,11 +59,11 @@
         <div class="divider">Hoặc</div>
 
         <button onclick="loginWithGoogle()" class="btn-google">
-            🔑 Đăng nhập với Google
+            Đăng nhập với Google
         </button>
 
         <button onclick="showQRLogin()" class="btn-qr" style="margin-top: 10px;">
-            📱 Đăng nhập bằng QR Code
+            Đăng nhập bằng QR Code
         </button>
 
         <p style="text-align: center; margin-top: 20px;">
@@ -86,7 +85,7 @@
         <div class="divider">Hoặc</div>
 
         <button onclick="loginWithGoogle()" class="btn-google">
-            🔑 Đăng ký với Google
+            Đăng ký với Google
         </button>
 
         <p style="text-align: center; margin-top: 20px;">
@@ -96,18 +95,23 @@
 
     <!-- VIEW 3: QR LOGIN -->
     <div id="qr-login-view" class="view">
-        <h2>📱 Đăng nhập bằng QR Code</h2>
+        <h2>Đăng nhập bằng QR Code</h2>
+        <p style="text-align: center; color: #666;">Dùng thiết bị đã đăng nhập quét mã QR này để đăng nhập</p>
+
         <div class="qr-container">
-            <button onclick="generateQR()" class="btn-primary">Tạo QR Code</button>
+            <button onclick="generateQR()" class="btn-primary" id="generate-qr-btn">🔄 Tạo QR Code mới</button>
             <div id="qr-display" style="margin-top: 20px;"></div>
             <div id="qr-status"></div>
         </div>
 
-        <div class="card">
-            <h4>Mobile Test (Nhập Session ID để test)</h4>
-            <input type="text" id="scan-session-id" placeholder="Session ID từ QR" style="width: 70%;">
-            <button onclick="verifyQR()" class="btn-secondary">Xác nhận đăng nhập</button>
-            <div id="qr-verify-result"></div>
+        <div class="card" style="background: #fff3e0; border-left: 4px solid #fbbc04;">
+            <h4>Hướng dẫn:</h4>
+            <ol style="text-align: left; color: #666;">
+                <li>Nhấn "Tạo QR Code" để tạo mã QR</li>
+                <li>Trên thiết bị đã đăng nhập: Mở phần "Quét QR để đăng nhập thiết bị khác"</li>
+                <li>Quét mã QR trên thiết bị này</li>
+                <li>Thiết bị này sẽ tự động đăng nhập sau vài giây</li>
+            </ol>
         </div>
 
         <p style="text-align: center; margin-top: 20px;">
@@ -117,7 +121,7 @@
 
     <!-- VIEW 4: 2FA SETUP (First time) -->
     <div id="2fa-setup-view" class="view">
-        <h2>🔐 Thiết lập bảo mật 2FA</h2>
+        <h2>Thiết lập bảo mật 2FA</h2>
         <p class="warning">Tài khoản của bạn chưa có xác thực 2FA. Vui lòng thiết lập để bảo vệ tài khoản.</p>
 
         <div class="card">
@@ -141,7 +145,7 @@
 
     <!-- VIEW 5: 2FA VERIFY (Login with 2FA enabled) -->
     <div id="2fa-verify-view" class="view">
-        <h2>🔐 Xác thực 2FA</h2>
+        <h2>Xác thực 2FA</h2>
         <p>Vui lòng nhập mã 6 số từ ứng dụng Google Authenticator:</p>
 
         <input type="text" id="verify-2fa-code" placeholder="Mã 6 số" maxlength="6" style="text-align: center; font-size: 24px; letter-spacing: 10px;">
@@ -162,7 +166,7 @@
     <!-- VIEW 6: MAIN DASHBOARD -->
     <div id="dashboard-view" class="view">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
-            <h2>👤 Trang chính</h2>
+            <h2>Trang chính</h2>
             <button onclick="logout()" class="btn-danger">Đăng xuất</button>
         </div>
 
@@ -178,7 +182,7 @@
 
         <!-- 2FA Status -->
         <div class="card" id="2fa-status-card">
-            <h3>🔐 Trạng thái 2FA</h3>
+            <h3>Trạng thái 2FA</h3>
             <p id="2fa-status-text">Đang kiểm tra...</p>
             <button onclick="check2FAStatus()" class="btn-secondary" style="margin-right: 10px;">Kiểm tra 2FA</button>
             <button onclick="regenerate2FA()" class="btn-secondary">Tạo lại QR Code 2FA</button>
@@ -186,21 +190,22 @@
         </div>
 
         <!-- Device Management -->
-        <h3 class="section-title">📱 Quản lý thiết bị</h3>
+        <h3 class="section-title">Quản lý thiết bị</h3>
         <button onclick="getDevices()" class="btn-secondary">Xem danh sách thiết bị</button>
         <div id="devices-list"></div>
 
         <!-- QR Scan (for logged-in user to scan and confirm other device login) -->
-        <h3 class="section-title">📱 Quét QR để đăng nhập thiết bị khác</h3>
+        <h3 class="section-title">Quét QR để đăng nhập thiết bị khác</h3>
         <div class="card">
-            <p>Nhập Session ID từ QR Code trên thiết bị cần đăng nhập:</p>
-            <input type="text" id="dashboard-scan-session-id" placeholder="Session ID từ QR Code" style="width: 60%;">
-            <button onclick="scanQRFromDashboard()" class="btn-secondary">Xác nhận đăng nhập</button>
+            <p>Quét mã QR trên thiết bị cần đăng nhập bằng camera:</p>
+            <button onclick="startCameraQRScanner()" class="btn-primary" id="start-scan-btn">Mở camera quét QR</button>
+            <button onclick="stopCameraQRScanner()" class="btn-danger" id="stop-scan-btn" style="display: none;">Dừng quét</button>
+            <div id="qr-reader" style="width: 300px; margin: 15px auto; display: none;"></div>
             <div id="dashboard-qr-result"></div>
         </div>
 
         <!-- SSO -->
-        <h3 class="section-title">🔑 SSO (Service-to-Service)</h3>
+        <h3 class="section-title">SSO (Service-to-Service)</h3>
 
         <div class="card">
             <h4>Token Introspection</h4>
@@ -228,11 +233,12 @@
 
     <!-- API LOG SECTION (Always visible) -->
     <div style="margin-top: 30px;">
-        <h2>📋 Log API Calls</h2>
+        <h2>Log API Calls</h2>
         <div id="api-log"></div>
         <button onclick="clearLog()" style="margin-top: 10px;">Xóa log</button>
     </div>
 
+    <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
     <script src="app.js"></script>
 </body>
 </html>

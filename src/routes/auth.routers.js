@@ -59,4 +59,7 @@ router.get("/qr/generate", authController.generateQRSession);
 router.post("/qr/verify", authenticate, authController.verifyQRCode);
 router.get("/qr/status/:sessionId", authController.getQRStatus);
 
+// Logout
+router.post("/logout", authenticate, authController.logout);
+
 module.exports = router;

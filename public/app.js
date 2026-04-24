@@ -175,7 +175,16 @@ function showDashboard(userData) {
     check2FAStatus();
 }
 
-function logout() {
+async function logout() {
+    // Call API to blacklist token (best effort - don't block on error)
+    if (currentToken) {
+        try {
+            await apiCall('/auth/logout', { method: 'POST' });
+        } catch (e) {
+            console.log('Logout API error (ignored):', e);
+        }
+    }
+
     currentToken = '';
     currentDeviceId = '';
     tempToken = '';
@@ -314,16 +323,37 @@ async function generateQR() {
     if (result.success) {
         currentQRSession = result.data.sessionId;
         document.getElementById('qr-display').innerHTML = `
-            <div style="margin-top: 15px;">
-                <p>QR Code (hết hạn sau ${result.data.expiresIn}s):</p>
-                <img src="${result.data.qrImage}" width="250" style="border: 1px solid #ddd; padding: 10px;">
-                <p style="font-family: monospace; font-size: 12px;">Session ID: ${result.data.sessionId}</p>
-                <p style="color: #666; font-size: 12px;">Đang chờ quét...</p>
+            <div style="margin-top: 15px; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1);">
+                <img src="${result.data.qrImage}" width="280" style="border-radius: 8px; display: block; margin: 0 auto;">
+                <p style="color: #666; font-size: 14px; margin-top: 15px;">
+                    ⏱️ Hết hạn sau: <strong id="qr-timer">${result.data.expiresIn}</strong> giây
+                </p>
+                <p style="color: #999; font-size: 12px; margin-top: 5px;">
+                    Đang chờ thiết bị khác quét mã...
+                </p>
             </div>
         `;
+        // Start countdown timer
+        startQRTimer(result.data.expiresIn);
         // Auto check status every 3 seconds
-        setInterval(checkQRStatus, 3000);
+        if (window.qrCheckInterval) clearInterval(window.qrCheckInterval);
+        window.qrCheckInterval = setInterval(checkQRStatus, 3000);
     }
+}
+
+let qrTimeLeft = 0;
+function startQRTimer(seconds) {
+    qrTimeLeft = seconds;
+    if (window.qrTimerInterval) clearInterval(window.qrTimerInterval);
+    window.qrTimerInterval = setInterval(() => {
+        qrTimeLeft--;
+        const timerEl = document.getElementById('qr-timer');
+        if (timerEl) timerEl.textContent = qrTimeLeft;
+        if (qrTimeLeft <= 0) {
+            clearInterval(window.qrTimerInterval);
+            document.getElementById('qr-status').innerHTML = '<p class="warning">⏰ Mã QR đã hết hạn. Vui lòng tạo mã mới.</p>';
+        }
+    }, 1000);
 }
 
 async function checkQRStatus() {
@@ -332,14 +362,19 @@ async function checkQRStatus() {
     const result = await apiCall(`/auth/qr/status/${currentQRSession}`);
 
     if (result.success && result.data.status === 'confirmed') {
+        // Clear intervals
+        if (window.qrCheckInterval) clearInterval(window.qrCheckInterval);
+        if (window.qrTimerInterval) clearInterval(window.qrTimerInterval);
+
         saveAuth(result.data);
         currentUser = result.data;
         document.getElementById('qr-status').innerHTML = '<p class="success">✅ Đăng nhập thành công qua QR!</p>';
         setTimeout(() => {
             checkAndHandle2FAStatus();
         }, 1000);
-    } else {
-        document.getElementById('qr-status').innerHTML = `<p style="color: #666;">Trạng thái: ${result.data?.status || 'pending'}</p>`;
+    } else if (result.data?.status === 'expired') {
+        if (window.qrCheckInterval) clearInterval(window.qrCheckInterval);
+        document.getElementById('qr-status').innerHTML = '<p class="warning">⏰ Mã QR đã hết hạn</p>';
     }
 }
 
@@ -409,6 +444,116 @@ async function scanQRFromDashboard() {
     } else {
         resultDiv.innerHTML = `<p class="error">❌ Lỗi: ${result.data?.message || 'Session ID không hợp lệ hoặc đã hết hạn'}</p>`;
     }
+}
+
+// ==================== CAMERA QR SCANNER (for logged-in device) ====================
+
+let html5QrCode = null;
+
+async function startCameraQRScanner() {
+    const resultDiv = document.getElementById('dashboard-qr-result');
+
+    if (!currentToken) {
+        resultDiv.innerHTML = `
+            <p class="error">❌ Bạn cần đăng nhập trước để quét QR</p>
+            <button onclick="logout()" class="btn-secondary">Đăng nhập lại</button>
+        `;
+        return;
+    }
+
+    const qrReader = document.getElementById('qr-reader');
+    const startBtn = document.getElementById('start-scan-btn');
+    const stopBtn = document.getElementById('stop-scan-btn');
+
+    qrReader.style.display = 'block';
+    startBtn.style.display = 'none';
+    stopBtn.style.display = 'inline-block';
+    resultDiv.innerHTML = '<p style="color: #666;">📷 Đang khởi động camera...</p>';
+
+    try {
+        html5QrCode = new Html5Qrcode("qr-reader");
+
+        const qrCodeSuccessCallback = async (decodedText, decodedResult) => {
+            console.log('QR Code detected:', decodedText);
+
+            // Parse QR code to extract session ID
+            let sessionId = null;
+            try {
+                const qrData = JSON.parse(decodedText);
+                if (qrData.type === 'qr_login' && qrData.sessionId) {
+                    sessionId = qrData.sessionId;
+                }
+            } catch (e) {
+                // If not JSON, try to extract session ID directly
+                sessionId = decodedText.trim();
+            }
+
+            if (!sessionId) {
+                resultDiv.innerHTML = '<p class="error">❌ Không đọc được mã QR hợp lệ</p>';
+                return;
+            }
+
+            // Stop scanning
+            await stopCameraQRScanner();
+
+            resultDiv.innerHTML = `<p style="color: #4285f4;">✅ Đã quét mã QR!<br>Session ID: ${sessionId}<br>Đang xác nhận đăng nhập...</p>`;
+
+            // Auto-submit the verification
+            const result = await apiCall('/auth/qr/verify', {
+                method: 'POST',
+                body: JSON.stringify({ sessionId })
+            });
+
+            if (result.success) {
+                resultDiv.innerHTML = `
+                    <p class="success">✅ Đã xác nhận đăng nhập cho thiết bị khác thành công!</p>
+                    <p style="color: #666; font-size: 12px;">Thiết bị kia sẽ được đăng nhập trong vài giây...</p>
+                `;
+            } else {
+                resultDiv.innerHTML = `<p class="error">❌ Lỗi xác nhận: ${result.data?.message || 'Session ID không hợp lệ hoặc đã hết hạn'}</p>`;
+            }
+        };
+
+        const config = { fps: 10, qrbox: { width: 250, height: 250 } };
+
+        await html5QrCode.start(
+            { facingMode: "environment" },
+            config,
+            qrCodeSuccessCallback,
+            (errorMessage) => {
+                // Scan error - ignore, keep scanning
+            }
+        );
+
+        resultDiv.innerHTML = '<p style="color: #34a853;">📷 Camera đã sẵn sàng! Hướng camera vào mã QR...</p>';
+
+    } catch (error) {
+        console.error('Camera error:', error);
+        resultDiv.innerHTML = `<p class="error">❌ Lỗi camera: ${error.message || 'Không thể truy cập camera'}</p>
+            <p style="color: #666; font-size: 12px;">Vui lòng đảm bảo bạn đã cấp quyền camera cho trang web</p>`;
+        stopCameraQRScanner();
+    }
+}
+
+async function stopCameraQRScanner() {
+    const qrReader = document.getElementById('qr-reader');
+    const startBtn = document.getElementById('start-scan-btn');
+    const stopBtn = document.getElementById('stop-scan-btn');
+
+    if (html5QrCode && html5QrCode.isScanning) {
+        try {
+            await html5QrCode.stop();
+            await html5QrCode.clear();
+        } catch (e) {
+            console.log('Stop scanner error:', e);
+        }
+    }
+
+    html5QrCode = null;
+    qrReader.style.display = 'none';
+    qrReader.innerHTML = '';
+    startBtn.style.display = 'inline-block';
+    stopBtn.style.display = 'none';
 }
 
 // ==================== DEVICE MANAGEMENT ====================

@@ -1,12 +1,15 @@
 const bcrypt = require('bcrypt');
 const speakeasy = require('speakeasy');
 const QRCode = require('qrcode');
+const crypto = require('crypto');
 
 const User = require('../models/user.model');
 const { generateAccessToken, generateRefreshToken, verifyRefreshToken } = require('../utils/jwt');
 
 const RefreshToken = require('../models/refreshToken.model');
 const { trackDevice, generateDeviceId } = require('./device.controller');
+const Device = require('../models/device.model');
+const { client: redisClient } = require('../config/redis');
 
 exports.register = async (req, res) => {
     try {
@@ -221,9 +224,6 @@ exports.verifyLogin2FA = async (req, res) => {
 }
 
 // QR Login Functions
-const { client: redisClient } = require('../config/redis');
-const crypto = require('crypto');
-
 exports.generateQRSession = async (req, res) => {
     try {
         const sessionId = crypto.randomUUID();
@@ -316,3 +316,41 @@ exports.getQRStatus = async (req, res) => {
         res.status(500).json({ message: error.message });
     }
 };
+
+/**
+ * Logout - Blacklist access token and cleanup
+ * POST /auth/logout
+ */
+exports.logout = async (req, res) => {
+    try {
+        const userId = req.userId;
+        const deviceId = req.deviceId;
+        const authHeader = req.headers.authorization;
+        const accessToken = authHeader.split(' ')[1];
+
+        // Blacklist access token in Redis (expire same as JWT - 15 mins)
+        await redisClient.setEx(`blacklist:${accessToken}`, 15 * 60, 'revoked');
+
+        // Find and cleanup device
+        if (deviceId) {
+            const device = await Device.findOne({ deviceId, userId });
+            if (device && device.refreshToken) {
+                // Blacklist refresh token
+                await redisClient.setEx(`blacklist:${device.refreshToken}`, 7 * 24 * 60 * 60, 'revoked');
+                // Delete refresh token from DB
+                await RefreshToken.deleteOne({ token: device.refreshToken });
+            }
+            // Mark device inactive
+            await Device.findOneAndUpdate(
+                { deviceId, userId },
+                { isActive: false, refreshToken: null }
+            );
+        }
+
+        res.json({ message: 'Logged out successfully' });
+    } catch (error) {
+        res.status(500).json({ message: error.message });
+    }
+};
+
+module.exports;
